@@ -17,3 +17,7 @@ body{font-family:"Avenir Next",Avenir,system-ui,sans-serif}.bar{position:sticky;
 .pill.next{background:#ffe3cc;color:#793815}.row-peach .pill.next{background:#ffe3cc}
 .pill.progress,.row-peach .pill.progress{background:#dbeefa;color:#204f6a}.registration-summary p{margin:12px 0 8px}.registration-done,.row-peach:has(.pill.done){background:var(--mint);border-color:#cadfce}
 .hero-subtitle{display:block;color:var(--muted);font-size:17px;font-weight:700;margin-bottom:9px}
+
+@media (max-width: 540px) {
+  .map { min-height: 365px; }
+}

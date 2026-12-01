@@ -36,13 +36,13 @@ const button = (label, action, secondary=false) => '<button type="button" class=
 const link = (label, route, secondary=false) => '<a class="btn '+(secondary?'secondary':'')+'" href="#'+route+'">'+label+'</a>';
 const back = '<a class="back" href="#plan">‹ &nbsp; My move to Berlin</a>';
 const areas = {
-  home:{label:'Home', position:[16,24], title:'Housing', copy:'You can register at your current apartment. Your employer can help if your housing changes.'},
-  registration:{label:'Administration', position:[51,46], title:'Address registration'},
-  health:{label:'Health', position:[84,24], title:'Health insurance'},
-  money:{label:'Money', position:[20,76], title:'Tax ID, banking and payroll'},
-  permit:{label:'Visa & Residence', position:[74,66], title:'Visa and residence'},
-  german:{label:'Life & Culture', position:[50,87], title:'Life & Culture'},
-  family:{label:'Family', position:[50,23], title:'Family'}
+  home:{label:'Home', position:[16,19], title:'Housing', copy:'You can register at your current apartment. Your employer can help if your housing changes.'},
+  registration:{label:'Administration', position:[51,43], title:'Address registration'},
+  health:{label:'Health', position:[84,19], title:'Health insurance'},
+  money:{label:'Money', position:[19,66], title:'Tax ID, banking and payroll'},
+  permit:{label:'Visa & Residence', position:[72,66], title:'Visa and residence'},
+  german:{label:'Life & Culture', position:[50,89], title:'Life & Culture'},
+  family:{label:'Family', position:[50,19], title:'Family'}
 };
 const arrivalTasks = {
   coverage: {
