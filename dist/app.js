@@ -5,16 +5,7 @@ let state = initial();
 try { Object.assign(state, JSON.parse(localStorage.getItem(storageKey))); } catch {}
 const app = document.querySelector('#app');
 const housingLabels = {seeking:'I’m looking for a place',unasked:'I haven’t asked', waiting:'I’m waiting for a reply', yes:'I can register here', no:'I can’t register here'};
-const moves = {
-  seeking:['Find a place where you can register your address','Do now','ask'],
-  unasked:['Check if you can register at your new address','Do now','ask'],
-  waiting:['Waiting for a reply','Waiting','ask'],
-  no:['Find a place where you can register your address','Do now','ask'],
-  confirmation:['Waiting for housing confirmation','Waiting','confirmation'],
-  ready:['Check registration options','Do now','options'],
-  appointment:['Review what to bring','Do now','bring'],
-  done:['Address registration complete','Done','history']
-};
+const housingSearchTitle = 'Find a place where you can register your address';
 const icons = {
   home:'<path d="m3 11 9-7 9 7M5 10v10h5v-6h4v6h5V10"/>',
   registration:'<path d="M3 9h18L12 4 3 9Zm2 11h14M7 11v6m5-6v6m5-6v6"/>',
@@ -35,18 +26,22 @@ const status = (label, extra='') => {
 };
 const official = (label='Official Berlin guidance') => '<a class="source" href="'+source+'" target="_blank" rel="noopener">'+label+' ↗</a>';
 const date = value => new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
-const current = () => moves[state.done?'done':state.housing!=='yes'?state.housing:!state.confirmation?'confirmation':state.appointment?'appointment':'ready'];
-const registrationStatus = () => state.done?'Done':state.appointment||state.reminder?'In progress':state.housing==='seeking'||state.housing==='no'?'Do next':'Do now';
+const registrationStatus = () => {
+  if (state.done) return 'Done';
+  if (state.housing === 'waiting') return 'Waiting';
+  if (state.housing !== 'yes') return 'Do next';
+  return state.appointment || state.reminder ? 'In progress' : 'Do now';
+};
 const button = (label, action, secondary=false) => '<button type="button" class="btn '+(secondary?'secondary':'')+'" data-action="'+action+'">'+label+'</button>';
 const link = (label, route, secondary=false) => '<a class="btn '+(secondary?'secondary':'')+'" href="#'+route+'">'+label+'</a>';
 const back = '<a class="back" href="#plan">‹ &nbsp; My move to Berlin</a>';
 const areas = {
-  home:{label:'Home', position:[18,24], title:'Housing', copy:'You can register at your current apartment. Your employer can help if your housing changes.'},
+  home:{label:'Home', position:[16,24], title:'Housing', copy:'You can register at your current apartment. Your employer can help if your housing changes.'},
   registration:{label:'Administration', position:[51,46], title:'Address registration'},
-  health:{label:'Health', position:[83,24], title:'Health insurance'},
+  health:{label:'Health', position:[84,24], title:'Health insurance'},
   money:{label:'Money', position:[20,76], title:'Tax ID, banking and payroll'},
-  permit:{label:'Visa & Residence', position:[75,65], title:'Visa and residence'},
-  german:{label:'Life & Culture', position:[50,89], title:'Life & Culture'},
+  permit:{label:'Visa & Residence', position:[74,66], title:'Visa and residence'},
+  german:{label:'Life & Culture', position:[50,87], title:'Life & Culture'},
   family:{label:'Family', position:[50,23], title:'Family'}
 };
 const arrivalTasks = {
@@ -95,6 +90,7 @@ const tasks = {
   address:{area:'registration', title:'Address registration', status:registrationStatus, special:registration},
   housing:{area:'home', title:'Check your housing and registration', status:housingStatus, special:housingPage},
   ...arrivalTasks,
+  partners:{area:'family', title:'Moving with a partner'},
   marriage:{area:'family', title:'Getting married'},
   children:{area:'family', title:'Moving with children'},
   childcare:{area:'family', title:'Find childcare'},
@@ -120,9 +116,9 @@ function housingStatus() {
   return state.housing==='yes'?'Done':state.housing==='waiting'?'Waiting':'Do now';
 }
 function categoryPage(key) {
-  const rows=Object.entries(tasks).filter(([,task])=>task.area===key)
-    .map(([id,task])=>row(key,taskStatus(id),task.title,id)).join('');
-  return '<div class="detail"><div class="intro">'+back+'<h1>'+areas[key].label+'</h1></div><div class="list">'+rows+'</div></div>';
+  const rows=categoryTasks(key).map(id=>row(key,taskStatus(id),tasks[id].title,id)).join('');
+  const mapBack='<a class="back" href="#plan/map">‹ &nbsp; Explore your move</a>';
+  return '<div class="detail"><div class="intro">'+mapBack+'<h1>'+areas[key].label+'</h1></div><div class="list">'+rows+'</div></div>';
 }
 function taskPage(id) {
   const task=tasks[id];
@@ -136,29 +132,57 @@ function taskPage(id) {
   const visa=id==='residence'?dateForm('visaExpiry','Visa expiry date'):'';
   return intro+'<section class="panel">'+status(taskStatus(id))+'<div class="guidance"><p>'+task.copy+'</p>'+prepare(id)+'<div class="source-list">'+sources+'</div></div>'+dependency+visa+'<div class="actions">'+button(done?'Mark as open':task.action,'arrival-'+id,done)+'</div></section></div>';
 }
+const nextTaskOrder = ['coverage','payroll','bank','social','residence','language'];
+const categoryTasks = key => Object.keys(tasks).filter(id=>tasks[id].area===key);
+function nextAction() {
+  const seeking = state.housing==='seeking'||state.housing==='no';
+  if (!state.done && (seeking || state.housing==='unasked')) {
+    return {
+      id:'housing', badge:'Do now', action:'Open housing checklist',
+      title:seeking ? housingSearchTitle : 'Check if you can register at your new address',
+      description:'Ask whether you can register there and who will issue the housing confirmation.'
+    };
+  }
+  if (!state.done && state.housing==='yes') {
+    return {
+      id:'address', badge:registrationStatus(), action:'Continue Anmeldung',
+      title:tasks.address.title,
+      description:state.appointment ? 'Review what to bring to your appointment on '+date(state.appointment)+'.' :
+        'Prepare your documents and check registration options for your Anmeldung.'
+    };
+  }
+  const id = nextTaskOrder.find(taskId=>taskStatus(taskId)!=='Done');
+  if (id) return {id, badge:'Do next', title:tasks[id].title, action:'View next step', description:tasks[id].copy};
+  if (!state.done) return {id:'housing', badge:'Waiting', title:'Waiting for a housing reply', action:'View housing status', description:'Update your housing status once you hear back.'};
+  if (taskStatus('tax')!=='Done') return {id:'tax', badge:'Waiting', title:'Watch for your Tax ID letter', action:'Track your Tax ID', description:'Your Anmeldung is complete. Share your Tax ID with payroll after it arrives.'};
+  return {badge:'Done', title:'Your plan is complete', description:'You’ve completed the tasks in John’s plan.'};
+}
+function mapPin(key, area, urgentArea) {
+  const tracked = categoryTasks(key).filter(id=>taskStatus(id));
+  const complete = tracked.length > 0 && tracked.every(id=>taskStatus(id)==='Done');
+  const urgent = key===urgentArea;
+  const label = area.label+(urgent?' · Do now':complete?' · Done':'');
+  return '<a class="pin '+key+(urgent?' pin-next':'')+'" href="#'+key+'" aria-label="'+label+'" style="left:'+area.position[0]+'%;top:'+area.position[1]+'%"><span class="pin-icon">'+icon(key)+'</span><span class="pin-label">'+area.label+(complete?icon('check'):'')+'</span></a>';
+}
 function dashboard() {
-  const [registrationNext]=current();
-  const waitingForTax=state.done&&!state.arrivals.includes('tax');
-  const next=waitingForTax?'Watch for your Tax ID letter':state.housing==='yes'&&!state.done?'Address registration':registrationNext;
+  const next = nextAction();
+  const urgentArea = next.badge==='Do now' ? tasks[next.id].area : '';
   const seeking=state.housing==='seeking'||state.housing==='no';
-  const badge=waitingForTax?'Waiting':seeking?'Do now':registrationStatus();
-  const [action,route]=seeking?['Open housing checklist',taskRoute('housing')]:waitingForTax?['Track your Tax ID',taskRoute('tax')]:state.done?['View registration',taskRoute('address')]:['Continue Anmeldung',taskRoute('address')];
   const housingSummary=state.housing==='yes'?'<div class="work-strip"><span class="tile mint">'+icon('home')+'</span><div><strong>Found a home you can register</strong><small>Your apartment is ready for address registration.</small></div>'+status('Done')+'</div>':'';
-  const savedRegistrationDate=state.appointment?'Appointment · '+date(state.appointment):state.reminder?'In-app reminder · '+date(state.reminder):'';
-  const description=seeking?'Before you commit to a place, ask whether you can register there and who will issue the housing confirmation.':waitingForTax?'Your Anmeldung is complete. Share your Tax ID with payroll after it arrives.':state.done?'Your address registration is complete. Check the next steps in your plan.':state.housing==='waiting'?'You can prepare your documents and get set up with HR while you wait.':savedRegistrationDate||'Save your appointment date or set a reminder to follow up.';
-  const completed=state.done?2:seeking?0:1;
-  const milestones=[['Find a home',taskRoute('housing')],['Anmeldung',taskRoute('address')],['Tax ID',taskRoute('tax')]];
-  const journey=milestones.map(([label,path],i)=>{
-    const done=i<completed||(i===2&&state.arrivals.includes('tax'));
-    return '<a href="#'+path+'" class="milestone '+(done?'complete':i===completed?'current':'')+'" '+(i===completed&&!done?'aria-current="step"':'')+'><span class="milestone-icon">'+(done?icon('check'):String(i+1))+'</span><span>'+label+'</span></a>';
+  const milestones=[['Find a home','housing'],['Anmeldung','address'],['Tax ID','tax']];
+  const currentMilestone=milestones.findIndex(([,id])=>taskStatus(id)!=='Done');
+  const journey=milestones.map(([label,id],i)=>{
+    const done=taskStatus(id)==='Done';
+    const current=i===currentMilestone;
+    return '<a href="#'+taskRoute(id)+'" class="milestone '+(done?'complete':current?'current':'')+'" '+(current?'aria-current="step"':'')+'><span class="milestone-icon">'+(done?icon('check'):String(i+1))+'</span><span>'+label+'</span></a>';
   }).join('');
   return '<div class="intro welcome"><div><span class="eyebrow">Your Berlin move</span><h1>My move to Berlin</h1><p>Skip the scroll. Know what to do next.</p></div></div>'+
     '<div class="work-strip"><span class="tile mint">'+icon('permit')+'</span><div><strong>Work authorisation confirmed</strong><small>Your Tax ID is for payroll. You can start work while you wait for it.</small></div>'+status('Done')+'</div>'+
-    housingSummary+'<div class="dashboard"><section class="hero"><div class="badges">'+(state.done?'':'<span class="pill priority">'+icon('star')+'Top priority</span>')+status(badge)+'</div><h2>'+next+'</h2>'+(state.housing==='yes'&&!state.done?'<span class="hero-subtitle">Anmeldung</span>':'')+'<p>'+description+'</p>'+link(action,route)+'</section>'+
+    housingSummary+'<div class="dashboard"><section class="hero"><div class="badges">'+(urgentArea?'<span class="pill priority">'+icon('star')+'Top priority</span>':'')+status(next.badge)+'</div><h2>'+next.title+'</h2>'+(next.id==='address'?'<span class="hero-subtitle">Anmeldung</span>':'')+'<p>'+next.description+'</p>'+(next.id?link(next.action,taskRoute(next.id)):'')+'</section>'+
     '<section class="journey" aria-label="Address registration and tax ID progress">'+journey+'</section>'+
-    '<section class="section map-section"><div class="section-head"><h2>Explore your move</h2></div><nav class="map" aria-label="Move areas"><canvas aria-hidden="true"></canvas>'+
-    Object.entries(areas).map(([key,area])=>'<a class="pin '+key+(key===(seeking?'home':state.done&&state.arrivals.includes('tax')?'':'registration')?' pin-next':'')+'" href="#'+key+'" style="left:'+area.position[0]+'%;top:'+area.position[1]+'%"><span class="pin-icon">'+icon(key)+'</span><span class="pin-label">'+area.label+'</span>'+(key==='registration'?status(registrationStatus(),'map-status'):'')+'</a>').join('')+
-    '</nav><p class="map-note">Illustrated map · Tap an area to open it</p></section><section class="section plan-section"><h2>Your plan</h2><div class="list">'+(seeking?row('home','Do now',moves.seeking[0],'housing'):'')+row('registration',registrationStatus(),tasks.address.title,'address')+row('registration',arrivalStatus('tax'),arrivalTasks.tax.title,'tax')+'</div>'+
+    '<section class="section map-section"><div class="section-head"><h2 id="map" tabindex="-1">Explore your move</h2></div><nav class="map" aria-label="Move areas"><canvas aria-hidden="true"></canvas>'+
+    Object.entries(areas).map(([key,area])=>mapPin(key,area,urgentArea)).join('')+
+    '</nav><p class="map-note">Illustrated map · Tap an area to open it</p></section><section class="section plan-section"><h2>Your plan</h2><div class="list">'+(seeking?row('home','Do now',housingSearchTitle,'housing'):'')+row('registration',registrationStatus(),tasks.address.title,'address')+row('registration',arrivalStatus('tax'),arrivalTasks.tax.title,'tax')+'</div>'+
     (state.visaExpiry?'<div class="saved"><a href="#permit/residence">Visa expiry · '+date(state.visaExpiry)+'</a></div>':'')+
     (state.reminder?'<div class="saved"><a href="#registration/address/reminder">In-app reminder · '+date(state.reminder)+'</a></div>':'')+
     (state.appointment?'<div class="saved">Appointment · '+date(state.appointment)+' <a href="#registration/address/appointment">View appointment</a></div>':'')+
@@ -247,7 +271,7 @@ function render(jump=true) {
   }
   app.innerHTML = page==='profile'?profile():tasks[id]?.area===page?taskPage(id):Object.hasOwn(areas,page)?categoryPage(page):dashboard();
   paintMap(app.querySelector('canvas'));
-  const target = document.getElementById(anchor);
+  const target = document.getElementById(page==='plan'&&id==='map'?'map':anchor);
   if(jump && target) { target.focus({preventScroll:true}); target.scrollIntoView({block:'start'}); }
   else if(jump) {
     window.scrollTo(0,0);
@@ -269,6 +293,10 @@ function housingChange(housing, changedAddress=false) {
   commit({...patch,housing},changedAddress?'Housing changed. Started a new address check.':'Housing status updated. '+housingLabels[housing]+'.');
 }
 document.addEventListener('click',async event=>{
+  const pin = event.target.closest('.map .pin');
+  if (pin && event.button===0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && location.hash!=='#plan/map') {
+    history.replaceState(history.state,'','#plan/map');
+  }
   const action=event.target.closest('[data-action]')?.dataset.action;
   if(!action)return;
   if(action==='copy-housing') {
