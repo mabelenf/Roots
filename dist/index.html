@@ -19,6 +19,8 @@
     else document.querySelector('#app h1')?.focus();
   });
   if (typeof demoIntro.showModal === 'function') {
-    document.addEventListener('DOMContentLoaded', () => demoIntro.showModal(), {once:true});
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!location.hash || location.hash === '#plan') demoIntro.showModal();
+    }, {once:true});
   }
 </script></body></html>
